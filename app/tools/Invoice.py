@@ -91,7 +91,6 @@ def Invoice_tool(state: InvoiceState) -> dict:
             rejected.append(label)
 
     if approved:
-        # Apply the approved fields together after all review prompts have finished.
         try:
             update_invoice_fields(invoice.invoice_id, approved)
         except InvoiceNotFoundError as exc:

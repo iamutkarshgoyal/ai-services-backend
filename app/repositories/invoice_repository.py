@@ -4,9 +4,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
-
 from sqlalchemy import text
-
 from app.database.connection import engine
 
 

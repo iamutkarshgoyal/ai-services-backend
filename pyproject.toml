@@ -1,7 +1,7 @@
 [project]
 name = "ai-enginner-backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "PostgreSQL-backed company policy and tool assistant"
 readme = "README.md"
 authors = [
     { name = "Utkarsh Goyal", email = "utogoyal.ug@gmail.com" }
@@ -14,6 +14,7 @@ dependencies = [
     "langgraph>=1.2.24",
     "psycopg>=3.3.9",
     "pydantic>=2.14.4",
+    "pypdf>=7.3.1",
     "sqlalchemy>=2.1.9",
     "typing>=3.10.0.0",
     "uvicorn>=0.54.0",
@@ -23,5 +24,10 @@ dependencies = [
 ai-enginner-backend = "ai_enginner_backend:main"
 
 [build-system]
-requires = ["uv_build>=0.12.1,<0.13.0"]
+requires = ["uv_build>=0.13.9,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["app", "ai_enginner_backend"]
+module-root = ""
+source-include = ["policies/**", "sql/**", "tests/**", ".env.example"]

@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Company assistant</title><link rel="stylesheet" href="/ui/chat.css"><script src="/ui/chat.js" defer></script></head>
+<body><main><header><h1>Company assistant</h1><button id="new" hidden>New conversation</button></header>
+<form id="login"><label for="token">Employee access token</label><div><input type="password" autocomplete="off" id="token" required><button>Connect</button></div></form>
+<section id="chat" hidden><p>Ask about company policies, check an invoice, request leave, or reserve a room.</p>
+<ol id="messages" aria-label="Conversation" aria-live="polite"></ol>
+<form id="compose"><label for="question">Message</label><div><textarea id="question" rows="2" maxlength="2000" required></textarea><button>Send</button></div></form>
+<div id="decisions" hidden><button id="approve">Approve</button> <button id="reject">Reject</button></div></section>
+<p id="notice" role="status"></p></main></body></html>
