@@ -33,3 +33,12 @@ class TechnicalState(BaseModel):
     project: str | None = Field(default=None, description="Project name explicitly present in the message")
     language: Literal["Python", "JavaScript", "Java", "C++"] | None = Field(default=None, description="Programming language explicitly present in the message")
     code_snippet: str | None = Field(default=None, description="Code snippet explicitly present in the message, otherwise null")
+
+
+class AttendanceState(BaseModel):
+    intent: list[Literal["mark_attendance", "check_attendance"]]
+    employee_id: int = Field(default=None, description="Employee ID explicitly present in the message")
+    working_date: str = Field(default=None, description="Date explicitly present in the message, otherwise null")
+    working_hours: float = Field(default=None, description="Hours worked explicitly present in the message, otherwise null")
+    working_location: str = Field(default=None, description="Location explicitly present in the message, otherwise null")
+

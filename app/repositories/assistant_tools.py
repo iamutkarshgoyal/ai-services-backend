@@ -1,7 +1,7 @@
 """Tenant-scoped SQL for tools, using the same transaction as approval and audit."""
 from datetime import datetime, timezone
-
 from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.assistant.db import execute
 
@@ -40,14 +40,36 @@ def apply(conn, actor, pending):
         if inserted is None:
             return "conflict", "A submitted leave request already covers these dates."
         return "applied", f"Leave request {pending['id']} submitted for manager review."
-    if tool != "meeting_book":
-        raise ValueError("Unknown tool")
-    if datetime.fromisoformat(fields["starts_at"]) <= datetime.now(timezone.utc):
-        return "conflict", "The meeting start has passed. Choose another slot."
-    # PostgreSQL enforces both organizer and room availability across every worker.
-    booked = execute(conn, """INSERT INTO assistant.meeting(id,tenant,employee,room,title,starts_at,ends_at)
-        SELECT :id,:tenant,:employee,name,:title,:starts_at,:ends_at FROM assistant.room
-        WHERE tenant=:tenant AND name=:room ON CONFLICT DO NOTHING RETURNING id""", **params).scalar()
-    if booked is None:
-        return "conflict", "This room or time slot is unavailable. Choose another slot."
-    return "applied", f"Booked {fields['room']} for {fields['title']} at {fields['starts_at']}."
+    if tool == "meeting_book":
+        if datetime.fromisoformat(fields["starts_at"]) <= datetime.now(timezone.utc):
+            return "conflict", "The meeting start has passed. Choose another slot."
+        # PostgreSQL enforces both organizer and room availability across every worker.
+        booked = execute(conn, """INSERT INTO assistant.meeting(id,tenant,employee,room,title,starts_at,ends_at)
+            SELECT :id,:tenant,:employee,name,:title,:starts_at,:ends_at FROM assistant.room
+            WHERE tenant=:tenant AND name=:room ON CONFLICT DO NOTHING RETURNING id""", **params).scalar()
+        if booked is None:
+            return "conflict", "This room or time slot is unavailable. Choose another slot."
+        return "applied", f"Booked {fields['room']} for {fields['title']} at {fields['starts_at']}."
+    if tool == "attendance_mark":
+        params["working_date"] = datetime.fromisoformat(fields["working_date"]).date()
+        insert_params = {
+                        "id": str(params["id"]),
+                        "tenant": params["tenant"],
+                        "employee": params["employee"],
+                        "working_date": params["working_date"],
+                        "working_hours": params["working_hours"],
+                        "working_location": params["working_location"],
+                        "employee_id": 123456
+                    }
+        print("insert_params: ", insert_params)
+
+        inserted = execute(conn, """INSERT INTO assistant.attendance(id,tenant,employee,working_date,working_hours,working_location,employee_id)
+            VALUES (CAST(:id AS uuid), :tenant,:employee,:working_date,:working_hours,:working_location, :employee_id)
+            ON CONFLICT DO NOTHING RETURNING id""", **insert_params).scalar()
+
+        if inserted is None:
+            return "conflict", "Attendance for this employee and date has already been marked."
+        return "applied", f"Marked {fields['working_hours']} hours for {fields['employee_id']} on {fields['working_date']}."
+    return "unsupported", f"Tool {tool} is not supported for approval."
+
+    

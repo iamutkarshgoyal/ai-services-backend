@@ -1,7 +1,7 @@
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel
 from typing import Literal
-from app.graphs.state import InvoiceState, TechnicalState, CompanyPolicyState
+from app.graphs.state import InvoiceState, TechnicalState, CompanyPolicyState, AttendanceState
 from app.graphs.state import AgentState
 
 
@@ -23,6 +23,7 @@ ROUTER = LLM.with_structured_output(RouteDecision)
 INVOICE_EXTRACTOR = LLM.with_structured_output(InvoiceState)
 TECHNICAL_EXTRACTOR = LLM.with_structured_output(TechnicalState)
 COMPANY_POLICY_EXTRACTOR = LLM.with_structured_output(CompanyPolicyState)
+ATTENDANCE_EXTRACTOR = LLM.with_structured_output(AttendanceState)
 
 
 def topic_router(state: AgentState) -> dict:
@@ -34,7 +35,7 @@ def topic_router(state: AgentState) -> dict:
 
     route = ROUTER.invoke(
         "Classify this request into exactly one topic: Invoice, Technical, "
-        f"Company Policies, or Other. Request: {state.message!r}")
+        f"Company Policies, Attendance or Other. Request: {state.message!r}")
 
     update: dict = {"topic": route.topic}
     if route.topic == "Invoice":
@@ -96,6 +97,13 @@ def topic_router(state: AgentState) -> dict:
                 title=None,
                 employee_name=None,
                 sick_leave=None,)
+            
+    elif route.topic == "Attendance":
+        request = ATTENDANCE_EXTRACTOR.invoke(
+            "Extract the intent and attendance request details and only values explicitly stated by the user. "
+            "Use null for every value that is not stated. "
+            f"Request: {state.message!r}")
+        update.update(request.model_dump())
 
     elif route.topic == "Other":
         response = LLM.invoke(
@@ -110,5 +118,6 @@ def route_topic(state: RouteDecision) -> str:
         "Invoice": "invoice_tool",
         "Technical": "technical_tool",
         "Company Policies": "company_policies_tool",
+        "Attendance": "attendance_tool",
         "Other": "end",
     }.get(state.topic, "end")

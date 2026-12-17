@@ -13,6 +13,7 @@ REQUIRED = {
     "invoice_update": ("invoice_id",),
     "leave_apply": ("kind", "start_date", "end_date"),
     "meeting_book": ("room", "title", "starts_at", "ends_at"),
+    "attendance_mark": ("employee_id", "working_date", "working_hours", "working_location"),
 }
 QUESTIONS = {
     "invoice_id": "Which invoice ID?", "column": "Which field: status, due date, or total amount?",
@@ -22,10 +23,16 @@ QUESTIONS = {
     "end_date": "What is the last day of leave (YYYY-MM-DD)?", "room": "Which room should I reserve?",
     "title": "What is the meeting title?", "starts_at": "When does it start? Include the timezone offset.",
     "ends_at": "When does it end? Include the timezone offset.",
+    "employee_id": "Which employee ID?", 
+    "working_date": "Which date (YYYY-MM-DD)?",
+    "working_hours": "How many hours you worked on that date?",
+    "working_location": "Tell me you working location from Office or Home?",
 }
 
 
 def clean(field, raw):
+    if type(raw) is not str:
+        raw = str(raw)
     value = raw.strip()
     if not value or len(value) > 160 or not value.isprintable():
         raise ValueError
@@ -63,6 +70,7 @@ def prepare(conn, actor, plan):
     if tool == "invoice_update" and not actor["editor"]:
         raise HTTPException(403, "Invoice editor permission is required.")
     allowed = REQUIRED[tool] + (INVOICE_FIELDS if tool == "invoice_update" else ())
+    # print(f"Allowed fields for {tool}: {allowed}")
     if fields.keys() - set(allowed):
         return None, "Please request one supported operation and specify the fields to change."
     for field in allowed:
@@ -94,8 +102,19 @@ def prepare(conn, actor, plan):
             return clarification(plan, "ends_at", "Choose a duration of up to eight hours."), None
         if not room_exists(conn, actor, fields["room"]):
             return clarification(plan, "room", "That room is unavailable."), None
+    if tool == "attendance_mark":
+        fields["working_date"] = datetime.fromisoformat(fields["working_date"]).date()
+        fields["working_hours"] = float(fields["working_hours"])
+        if fields["working_date"] > date.today():
+            return clarification(plan, "working_date", "Choose a date that is not in the future."), None
+        if fields["working_date"] < date.today() - timedelta(days=30):
+            return clarification(plan, "working_date", "Choose a date within the last 30 days."), None
+        if not isinstance(fields["working_hours"], (int, float)):
+            return clarification(plan, "working_hours", "Choose a number of hours between 0 and 24."), None
+        if fields["working_hours"] <= 0 or fields["working_hours"] > 24:
+            return clarification(plan, "working_hours", "Choose a number of hours between 0 and 24."), None
     summary = ", ".join(f"{k.replace('_',' ')} = {v}" for k,v in fields.items())
     verb = {"invoice_update": "Update invoice", "leave_apply": "Submit leave request",
-            "meeting_book": "Reserve meeting room"}[tool]
+            "meeting_book": "Reserve meeting room", "attendance_mark": "Mark attendance"}[tool]
     return {"type": "approval", "id": str(uuid.uuid4()), "plan": plan, "version": version,
             "question": f"{verb}: {summary}?"}, None

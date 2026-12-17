@@ -163,6 +163,7 @@ def plan_new_message(body, actor, conversation_state):
         "tenant": actor["tenant"],
         "last_invoice": conversation_state["last_invoice"],
         "last_policy": conversation_state["last_policy"],
+        "last_attendance_date": conversation_state.get("last_attendance_date"),
     })
 
 
@@ -222,11 +223,8 @@ def record_turn(conn, cid, key, fingerprint, position, body, response):
 def turn(cid, body, actor, key):
     """Handle one chat message or approval in an existing conversation."""
     request_type = type(body).__name__
-    print("request_type", request_type)
     request_json = encode(body.model_dump())
-    print("request_json", request_json)
     fingerprint = digest(request_type + request_json)
-    print("fingerprint", fingerprint)
 
     # Read the starting state. A completed retry already has an answer.
     with database().connect() as conn:
@@ -243,13 +241,14 @@ def turn(cid, body, actor, key):
         current_actor = load_active_actor(conn, actor)
         current = conversation(conn, cid, actor, lock=True)
 
+
         # Another request may have finished while we were planning or waiting for the lock.
         saved_response = replay(conn, cid, key, fingerprint)
         if saved_response is not None:
             return saved_response
         if current["version"] != before["version"]:
             raise HTTPException(409, "Conversation advanced. Refresh its current state.")
-
+        
         pending, answer, invoice = advance(conn, current_actor, current["pending"], body, fresh, cid)
         if pending:
             expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
