@@ -68,6 +68,9 @@ element("login").onsubmit = event => {
     event.preventDefault();
     busy(async () => {
         token = element("token").value.trim();
+        const profile = await api("/me");
+        element("welcome").textContent =
+            `Hi ${profile.employee_name}, What's on your mind today?`;
         await start(true);
         element("token").value = "";
         element("login").hidden = true;

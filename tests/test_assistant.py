@@ -4,14 +4,36 @@ import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 
 from app.api.routes.chat import app
-from app.assistant import model
+from app.assistant import model, web_queries, workflow
 from app.assistant.db import database, digest, execute
+
+
+class WebSearchTests(unittest.TestCase):
+    def test_search_internet_invokes_model_with_chat_messages_and_returns_text(self):
+        response = SimpleNamespace(content="A concise result.")
+        with patch.object(web_queries, "LLM") as llm:
+            llm.invoke.return_value = response
+            result = web_queries.search_internet("  What is new?  ")
+
+        self.assertEqual(result, "A concise result.")
+        llm.invoke.assert_called_once_with([
+            ("system", web_queries.QUOTE_PROMPT),
+            ("human", "what is new?"),
+        ])
+
+    def test_web_search_node_returns_response_as_result(self):
+        response = {"response": "A concise result.", "citations": []}
+        with patch.object(web_queries, "internet_search", return_value=response):
+            result = workflow.web_search({"message": "What is new?"})
+
+        self.assertEqual(result, {"result": response})
 
 
 @unittest.skipUnless(os.getenv("ASSISTANT_TEST_DATABASE_URL"), "Set ASSISTANT_TEST_DATABASE_URL")
@@ -34,8 +56,11 @@ class ChatTests(unittest.TestCase):
         with database().begin() as c:
             for tenant, employee, token, editor in [(self.tenant,"sam",self.token,True),
                     (self.tenant,"bob",self.other,False),(self.tenant+"x","sam",self.external,True)]:
-                execute(c,"INSERT INTO assistant.principal VALUES (:t,:e,:role,:token,true)",
-                        t=tenant,e=employee,role=editor,token=digest(token))
+                execute(c,"""INSERT INTO assistant.principal
+                    (tenant,employee,display_name,can_edit_invoices,token_hash,active)
+                    VALUES (:t,:e,:name,:role,:token,true)""",
+                        t=tenant,e=employee,name="Sam Smith" if employee == "sam" else "Bob Jones",
+                        role=editor,token=digest(token))
             execute(c,"INSERT INTO assistant.invoice VALUES (:t,'A','sam','open',NULL,100,1)",t=self.tenant)
             execute(c,"INSERT INTO assistant.room VALUES (:t,'Birch')",t=self.tenant)
             execute(c,"INSERT INTO assistant.corpus VALUES (:t,:v)",t=self.tenant,v=uuid.uuid4())
@@ -47,6 +72,17 @@ class ChatTests(unittest.TestCase):
         r = self.client.post("/new_conversation", headers={"Authorization":"Bearer "+token})
         self.assertEqual(r.status_code,201,r.text)
         return r.json()["conversation_id"]
+
+    def test_current_user_returns_authenticated_display_name(self):
+        response = self.client.get("/me", headers={"Authorization":"Bearer "+self.token})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"employee_name": "Sam Smith"})
+        with database().begin() as c:
+            execute(c,"UPDATE assistant.principal SET display_name='' WHERE tenant=:t AND employee='sam'",
+                    t=self.tenant)
+        fallback = self.client.get("/me", headers={"Authorization":"Bearer "+self.token})
+        self.assertEqual(fallback.json(), {"employee_name": "sam"})
+        self.assertEqual(self.client.get("/me").status_code, 401)
 
     def post(self, message=None, decision=None, prompt=None, key=None, token=None, cid=None):
         cid = cid or self.cid

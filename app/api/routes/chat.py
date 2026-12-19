@@ -54,7 +54,8 @@ def identity(credential: Annotated[HTTPAuthorizationCredentials | None, Depends(
         employee_result = execute(
             conn,
             """
-            SELECT tenant, employee, can_edit_invoices AS editor
+            SELECT tenant, employee, COALESCE(NULLIF(display_name, ''), employee) AS display_name,
+                   can_edit_invoices AS editor
             FROM assistant.principal
             WHERE active AND token_hash = :token_hash
             """,
@@ -235,6 +236,7 @@ def turn(cid, body, actor, key):
 
     # Release the first connection before running the potentially slow workflow.
     fresh = plan_new_message(body, actor, before)
+    print(f"Fresh plan for {request_type}: {fresh}")
 
     # Apply the action and save its history together in one transaction.
     with database().begin() as conn:
@@ -261,6 +263,11 @@ def turn(cid, body, actor, key):
         update_conversation(conn, cid, pending, invoice, policy_question)
         record_turn(conn, cid, key, fingerprint, current["version"] + 1, body, response)
         return response
+
+
+@app.get("/me")
+def current_user(actor: Actor):
+    return {"employee_name": actor["display_name"]}
 
 
 @app.get("/health")

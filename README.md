@@ -8,18 +8,21 @@ Prerequisites: Python 3.14, uv, PostgreSQL with the standard btree_gist extensio
 
 1. Install application dependencies with `uv sync --locked`. Install the PDF reader into the same environment with `uv pip install -r policies/requirements.txt` (ingestion only).
 2. Copy `.env.example` to `.env`. Set `DATABASE_URL` to the runtime account's PostgreSQL SQLAlchemy URL. Set `OLLAMA_URL` and `OLLAMA_MODEL` if needed. Start Ollama and run `ollama pull qwen3:4b` for the default model.
-3. As database owner, apply the schema once. The server never creates tables at startup. Provision separate PostgreSQL login roles for administration and runtime in your normal credential store. The runtime login must have CONNECT on the database. Use a libpq URL (starting with postgresql://) for psql. In the examples below, ADMIN_DB_URL is that URL and ADMIN_SQLALCHEMY_URL is the admin connection URL for the Python CLI.
+3. As database owner, apply the schema and display-name migration. The server never creates tables at startup. Provision separate PostgreSQL login roles for administration and runtime in your normal credential store. The runtime login must have CONNECT on the database. Use a libpq URL (starting with postgresql://) for psql. In the examples below, ADMIN_DB_URL is that URL and ADMIN_SQLALCHEMY_URL is the admin connection URL for the Python CLI.
 
 ```bash
 psql "$ADMIN_DB_URL" -v ON_ERROR_STOP=1 -f sql/001_assistant.sql
+psql "$ADMIN_DB_URL" -v ON_ERROR_STOP=1 -f sql/003_principal_display_name.sql
 psql "$ADMIN_DB_URL" -v ON_ERROR_STOP=1 -v runtime_role=assistant_runtime -f sql/runtime_grants.sql
-DATABASE_URL="$ADMIN_SQLALCHEMY_URL" uv run --no-sync python -m app.assistant.admin user demo sam --invoice-editor
+DATABASE_URL="$ADMIN_SQLALCHEMY_URL" uv run --no-sync python -m app.assistant.admin user demo sam --display-name "Sam Smith" --invoice-editor
 DATABASE_URL="$ADMIN_SQLALCHEMY_URL" uv run --no-sync python -m app.assistant.admin ingest demo policies
 psql "$ADMIN_DB_URL" -v ON_ERROR_STOP=1 -f sql/demo.sql
 uv run --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The user command prints a new high-entropy employee token once. Paste it into the browser UI at http://127.0.0.1:8000 or into Swagger's Authorize dialog. Store it as a secret. Omit `--invoice-editor` for a normal employee. Revoke access by setting that principal's active flag to false. Use HTTPS for remote access.
+The user command prints a new high-entropy employee token once. Paste it into the browser UI at http://127.0.0.1:8000 or into Swagger's Authorize dialog. Store it as a secret. `--display-name` sets the name shown in the browser greeting; it defaults to the employee identifier. Omit `--invoice-editor` for a normal employee. Revoke access by setting that principal's active flag to false. Use HTTPS for remote access.
+
+For an existing database, apply `sql/003_principal_display_name.sql` and rerun `sql/runtime_grants.sql` as the database owner before deploying this version. Existing employees will temporarily see their employee identifier in the greeting; update `assistant.principal.display_name` with their preferred names.
 
 The new schema isolates tenant-scoped records in `assistant.*`. To use existing public.invoices data, explicitly map each record to its company and owner during import. Legacy invoice and policy demonstration modules are outside this application's request path.
 
@@ -50,6 +53,7 @@ All business routes require `Authorization: Bearer <employee-token>`. Every chat
 | Endpoint | Input and result |
 |---|---|
 | POST /new_conversation | Returns conversation_id. |
+| GET /me | Returns the authenticated employee's display name. |
 | POST /chat | JSON with conversation_id and message. For a pending clarification, include its interrupt_id and send the answer as message. Send cancel with the interrupt ID to abandon a proposal. |
 | POST /approval_status?conversation_id=UUID | JSON with interrupt_id and boolean approved. Requires the latest approval for the same employee and conversation. |
 | GET /conversations/{id} | Returns the current prompt and the latest 30 turns so a client can reconnect. |

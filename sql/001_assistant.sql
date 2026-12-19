@@ -3,7 +3,8 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE SCHEMA assistant;
 CREATE TABLE assistant.principal (
-    tenant text NOT NULL, employee text NOT NULL, can_edit_invoices boolean NOT NULL DEFAULT false,
+    tenant text NOT NULL, employee text NOT NULL, display_name text NOT NULL DEFAULT '',
+    can_edit_invoices boolean NOT NULL DEFAULT false,
     token_hash char(64) NOT NULL UNIQUE, active boolean NOT NULL DEFAULT true,
     PRIMARY KEY (tenant, employee)
 );

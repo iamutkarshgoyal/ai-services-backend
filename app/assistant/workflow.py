@@ -4,7 +4,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app.assistant import model, policies
+from app.assistant import model, policies, web_queries
 
 
 class State(TypedDict, total=False):
@@ -74,11 +74,19 @@ def classify(state: State):
 def after_classify(state: State):
     tool = state["plan"]["tool"]
     # An unrecognized request can still have an answer in the policy documents.
-    if tool in ("policy", "unsupported"):
+    if tool == "policy":
         return "retrieve"
+
+    if tool == "web_search":
+        return "web_search"
 
     # chat.py receives the plan and handles tool validation and approval.
     return END
+
+
+def web_search(state: State):
+    """Return the web-search response as the graph result."""
+    return {"result": web_queries.internet_search(state["message"])}
 
 
 def retrieve(state: State):
@@ -93,10 +101,11 @@ builder = StateGraph(State)
 builder.add_node("lookup", lookup)
 builder.add_node("classify", classify)
 builder.add_node("retrieve", retrieve)
-
+builder.add_node("web_search", web_search)
 builder.add_edge(START, "lookup")
 builder.add_conditional_edges("lookup", after_lookup)
 builder.add_conditional_edges("classify", after_classify)
 builder.add_edge("retrieve", END)
+builder.add_edge("web_search", END)
 
 graph = builder.compile()

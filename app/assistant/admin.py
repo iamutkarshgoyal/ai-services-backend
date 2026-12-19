@@ -45,6 +45,7 @@ def main():
     user = commands.add_parser("user")
     user.add_argument("tenant")
     user.add_argument("employee")
+    user.add_argument("--display-name")
     user.add_argument("--invoice-editor", action="store_true")
     docs = commands.add_parser("ingest")
     docs.add_argument("tenant")
@@ -55,8 +56,11 @@ def main():
         return
     token = secrets.token_urlsafe(40)
     with database().begin() as conn:
-        execute(conn, """INSERT INTO assistant.principal(tenant,employee,token_hash,can_edit_invoices)
-            VALUES (:tenant,:employee,:hashed,:editor)""", tenant=args.tenant, employee=args.employee,
+        execute(conn, """INSERT INTO assistant.principal
+            (tenant,employee,display_name,token_hash,can_edit_invoices)
+            VALUES (:tenant,:employee,:display_name,:hashed,:editor)""",
+                tenant=args.tenant, employee=args.employee,
+                display_name=args.display_name or args.employee,
                 hashed=digest(token), editor=args.invoice_editor)
     print(token)
 
